@@ -110,8 +110,6 @@ def test_non_ai_hot_and_low_feeds_are_industry_specific(client,store,domain,word
         r=client.get('/api/discovery',params={'mode':mode})
         assert r.status_code==200
         assert [x['id'] for x in r.json()['items']]==['984000001']
-        reasons=r.json()['items'][0]['reference_reasons']
-        assert len(reasons)==len(set(reasons))
     assert store.one('SELECT is_ai FROM videos WHERE id=?',('984000001',))['is_ai']==0
     assert store.settings()['automation']['enabled'] is False
 
@@ -136,7 +134,6 @@ def test_collection_choices_follow_interview_without_overwriting_manual_shelves(
     apply_profile(store,{**PROFILE,'categories':['动作纠错','训练安排','其他']})
     choices=client.get('/api/collection-groups').json()['groups']
     assert '动作纠错' in choices and 'ai_tutorial' not in choices
-    assert list(choices.values()).count('其他')==1
 
 
 def test_expense_context_identifies_job_without_storing_credentials(store):

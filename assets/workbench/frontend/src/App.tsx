@@ -41,6 +41,7 @@ import {
   LogOut,
   LoaderCircle,
   SlidersHorizontal,
+  BarChart3,
   Copy,
   CheckCheck,
   Activity,
@@ -53,9 +54,18 @@ import {
   CloudOff,
   TrendingUp,
   Star,
+  ListOrdered,
+  Newspaper,
 } from "lucide-react";
 import { VisualEvidence } from './VisualEvidence';
 import Discovery from './Discovery';
+import AIHotspots from './AIHotspots';
+import { ReferenceComparison, type Selection } from './CreatorInsights';
+import { RecordingButton, RecordingProvider, useRecording } from './RecordingMode';
+import DouyinWorkbench, { type DouyinView } from './DouyinWorkbench';
+import DoubaoTopics from './DoubaoTopics';
+import AccountReview from './AccountReview';
+import ViralSearch from './ViralSearch';
 import BrowserConnection from './BrowserConnection';
 import { CoverImage, CoverPlayHint, CoverDuration } from './CoverImage';
 import PhoneAccess from './PhoneAccess';
@@ -82,9 +92,13 @@ function jobPayload(job: Row): Row {
 }
 const tabs = [
   { id: "topics", label: "今日推荐", short: "推荐", icon: Flame },
+  { id: "ai-hotspots", label: "每日 AI 热点", short: "AI 热点", icon: Newspaper },
+  { id: "doubao", label: "豆包工作台选题", short: "豆包选题", icon: ListOrdered },
   { id: "saved", label: "备选选题", short: "备选", icon: Star },
   { id: "favorites", label: "我的收藏", short: "收藏", icon: Bookmark },
   { id: "creators", label: "对标账号", short: "对标", icon: Users },
+  { id: "douyin", label: "抖音工作台", short: "抖音", icon: MessageCircle },
+  { id: "account-review", label: "账号数据复盘", short: "数据复盘", icon: BarChart3 },
   { id: "settings", label: "我的工作台", short: "我的", icon: Settings2 },
 ];
 
@@ -94,6 +108,7 @@ const phoneTabs = [
   { id:'new-works',page:'topics',view:'creators',label:'对标新作',icon:Users },
   { id:'saved',page:'saved',view:'',label:'备选',icon:Star },
   { id:'favorites',page:'favorites',view:'',label:'收藏',icon:Bookmark },
+  { id:'ai-hotspots',page:'ai-hotspots',view:'',label:'每日 AI 热点',short:'AI 热点',icon:Newspaper },
 ];
 
 function Button({
@@ -389,9 +404,24 @@ function Auth({
 }
 
 export default function App() {
+  return <RecordingProvider><Workbench/></RecordingProvider>;
+}
+
+function Workbench() {
   const [auth, setAuth] = useState<Row | null>(null);
   const [offline, setOffline] = useState(false);
-  const [page, setPage] = useState(["topics","saved","favorites","creators","settings"].includes(localStorage.getItem("aw-page") || "") ? localStorage.getItem("aw-page")! : "topics");
+  const [page, setPage] = useState(() => {
+    if (window.location.pathname === "/ai-hotspots") return "ai-hotspots";
+    if (window.location.pathname === "/account-review") return "account-review";
+    if (window.location.pathname === "/douyin-publish") return "douyin";
+    const stored = localStorage.getItem("aw-page");
+    return tabs.some(tab => tab.id === stored) ? stored! : "topics";
+  });
+  const [douyinView,setDouyinView] = useState<DouyinView>(() => window.location.pathname === "/douyin-publish" ? "publish" : "topics");
+  const [openedDouyinProject, setOpenedDouyinProject] = useState("");
+  const [comparison, setComparison] = useState<Selection[] | null>(null);
+  const localDouyin = ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
+  function openDouyin(view: DouyinView) { setDouyinView(view); setPage("douyin"); }
   const [topicView,setTopicView]=useState(()=>{const saved=localStorage.getItem('aw-topic-view');return saved&&['hot','focus','creators','dismissed'].includes(saved)?saved:'hot';});
   const [settingsSection, setSettingsSection] = useState("overview");
   const [overview, setOverview] = useState<Row>({
@@ -402,6 +432,8 @@ export default function App() {
     budget: { total: 300 },
   });
   const [settings, setSettings] = useState<Row | null>(null);
+  const commentPrice = settings?.pricing?.data_request_usd && settings?.usd_cny
+    ? settings.pricing.data_request_usd * settings.usd_cny : undefined;
   const [toast, setToast] = useState<{ text: string; error: boolean; action?: "jobs" } | null>(
     null,
   );
@@ -411,6 +443,7 @@ export default function App() {
   const [detailInitialTab,setDetailInitialTab]=useState("result");
   function openDetail(id:string,tab="result"){setDetailInitialTab(tab);setDetailId(id);}
   const [showJobs, setShowJobs] = useState(false);
+  const [showViralSearch, setShowViralSearch] = useState(false);
   const toastTimer=useRef<number|null>(null);
   const dismissToast=useCallback(()=>{if(toastTimer.current!==null)window.clearTimeout(toastTimer.current);toastTimer.current=null;setToast(null);},[]);
   const openJobs=useCallback(()=>{dismissToast();setShowJobs(true);},[dismissToast]);
@@ -439,7 +472,9 @@ export default function App() {
   const reload = useCallback(() => setRefresh((n) => n + 1), []);
   useEffect(() => {
     if (auth?.public_access && ["settings", "creators"].includes(page)) setPage("topics");
-  }, [auth?.public_access, page]);
+    if (!localDouyin && ["douyin", "account-review"].includes(page)) setPage("topics");
+    if (page !== "douyin") setOpenedDouyinProject("");
+  }, [auth?.public_access, page, localDouyin]);
   useEffect(() => {
     if (!auth?.authenticated) return;
     const resume = () => {
@@ -496,7 +531,12 @@ export default function App() {
       clearInterval(t);
     };
   }, [auth?.authenticated, loadOverview, reload]);
-  useEffect(() => localStorage.setItem("aw-page", page), [page]);
+  useEffect(() => {
+    localStorage.setItem("aw-page", page);
+    if (page !== "ai-hotspots" && window.location.pathname === "/ai-hotspots") {
+      history.replaceState(null, "", "/");
+    }
+  }, [page]);
   useEffect(()=>localStorage.setItem("aw-topic-view",topicView),[topicView]);
   async function queue(kind: string, payload: Row = {}) {
     notify("正在提交任务…",false,"jobs");
@@ -560,7 +600,7 @@ export default function App() {
         <a
           className="brand"
           href="#"
-          aria-label="自媒体选题工作台"
+          aria-label="AI 自媒体工作台"
           onClick={(e) => {
             e.preventDefault();
             setPage("topics");
@@ -570,17 +610,16 @@ export default function App() {
             <Sparkles size={22} />
           </span>
           <div className="brand-copy">
-            <span className="brand-name">自媒体<br/>选题工作台</span><small>CREATOR WORKBENCH</small>
+            <span className="brand-name">AI 创作台<br/>自媒体工作台</span><small>CREATOR WORKBENCH</small>
           </div>
         </a>
-        <div className="workspace-label">
-          个人工作空间 <span>V1.0</span>
-        </div>
+        <div className="workspace-label">个人工作空间</div>
         <nav>
-          {tabs.filter(t => !auth.public_access || !["settings", "creators"].includes(t.id)).map((t) => (
+          {tabs.filter(t => (!["douyin", "account-review"].includes(t.id) || localDouyin) && (!auth.public_access || !["settings", "creators"].includes(t.id))).map((t) => (
             <button
               key={t.id}
               className={`nav-item ${page === t.id ? "active" : ""}`}
+              aria-current={page === t.id ? "page" : undefined}
               onClick={() => setPage(t.id)}
             >
               <t.icon size={20} />
@@ -595,17 +634,8 @@ export default function App() {
           ))}
         </nav>
         <div className="sidebar-project">
-          <span className="mini-label">少刷一点，找到重点</span>
-          <div>
-            <span className="tiny-orbit" />
-            <p>
-              留住灵感
-              <br />
-              <strong>更快找到参考</strong>
-            </p>
-          </div>
           <Button onClick={() => setAdding(true)} kind="outline">
-            <Plus size={15} />
+            <Plus size={16} />
             添加一条灵感
           </Button>
         </div>
@@ -634,6 +664,8 @@ export default function App() {
             <strong>{tabs.find((t) => t.id === page)?.label}</strong>
           </div>
           <div className="top-actions">
+            <button type="button" className="button cpa-mobile-entry" onClick={() => setPage("doubao")}>豆包选题</button>
+            <RecordingButton/>
             <span className="private-pill">
               <ShieldCheck size={14} />
               {auth.public_access ? "手机工作台" : "私有工作台"}
@@ -658,22 +690,21 @@ export default function App() {
           </div>
         )}
         <main className="main-content">
-          {page === "topics" || page === "saved" ? <Discovery key={page} initialMode={page==='saved'?'saved':'hot'} view={page==='saved'?'saved':topicView} onViewChange={page==='topics'?setTopicView:undefined} mobileTasks={mobileTasks} showJobs={openJobs} refresh={refresh} reload={reload} notify={notify} open={openDetail} queue={queue} settings={settings} jobs={overview.jobs} goCreators={()=>auth.public_access ? notify("关键词与对标请在电脑工作台管理") : setPage('creators')} goRules={()=>{if(auth.public_access)notify('筛选条件请在电脑工作台修改');else{setSettingsSection('profile');setPage('settings');}}}/> : page === "favorites" ? (
+          {page === "account-review" && localDouyin ? <AccountReview/> : page === "douyin" && localDouyin ? <DouyinWorkbench key={openedDouyinProject || "douyin"} initialProject={openedDouyinProject} commentPrice={commentPrice} view={douyinView} setView={setDouyinView} notify={notify} onSaved={reload} openMaterial={openDetail}/> :
+          page === "doubao" ? <DoubaoTopics notify={notify} reload={reload}/> :
+          page === "ai-hotspots" ? <AIHotspots refresh={refresh}/> :
+          page === "topics" || page === "saved" ? <Discovery key={page} initialMode={page==='saved'?'saved':'hot'} view={page==='saved'?'saved':topicView} onViewChange={page==='topics'?setTopicView:undefined} mobileTasks={mobileTasks} showJobs={openJobs} refresh={refresh} reload={reload} notify={notify} open={openDetail} queue={queue} settings={settings} jobs={overview.jobs} goViralSearch={()=>setShowViralSearch(true)} compare={localDouyin ? setComparison : undefined} goDouyin={localDouyin ? () => openDouyin(page === "saved" ? "topics" : "search") : undefined} goAccountReview={localDouyin ? () => setPage("account-review") : undefined} goCreators={()=>auth.public_access ? notify("关键词与对标请在电脑工作台管理") : setPage('creators')} goRules={()=>{if(auth.public_access)notify('筛选条件请在电脑工作台修改');else{setSettingsSection('profile');setPage('settings');}}}/> : page === "favorites" ? (
             <Library key={page} page={page} mobileTasks={mobileTasks} settings={settings} overview={overview} refresh={refresh} notify={notify} reload={reload} queue={queue} open={openDetail} add={()=>setAdding(true)} goSettings={()=>auth.public_access ? notify("连接设置请在电脑工作台操作") : setPage('settings')}/>
           ) : <Settings key={page} initialSection={page==='creators'?'creators':settingsSection} settings={settings} overview={overview} reload={reload} notify={notify} queue={queue} showJobs={openJobs}/>}
         </main>
         <footer className="page-footer">
-          <span>
-            <span className="live-dot" />
-            你的灵感，正在这里生长
-          </span>
           <span>本地存储 · 双端共享</span>
         </footer>
       </div>
       <nav className="mobile-nav" aria-label="手机主导航">
         {phoneTabs.map(t=>{
           const active=page===t.page&&(t.page!=='topics'||topicView===t.view);
-          return <button type="button" key={t.id} className={active&&!showJobs?'active':''} aria-label={t.label} aria-current={active?'page':undefined} onClick={()=>{setShowJobs(false);if(t.view)setTopicView(t.view);setPage(t.page);}}><t.icon size={22}/><span>{t.label}</span></button>;
+          return <button type="button" key={t.id} className={active&&!showJobs?'active':''} aria-label={t.label} aria-current={active?'page':undefined} onClick={()=>{setShowJobs(false);if(t.view)setTopicView(t.view);setPage(t.page);}}><t.icon size={22}/><span>{'short' in t ? t.short : t.label}</span></button>;
         })}
       </nav>
       {activeJob && !showJobs && !toast && (
@@ -692,6 +723,26 @@ export default function App() {
             openDetail(id);
           }}
         />
+      )}
+      {page === "topics" && showViralSearch && (
+        <Modal title="一句话找爆款" close={() => setShowViralSearch(false)} wide>
+          <ViralSearch
+            defaultLikes={settings?.hotspots?.min_likes ?? 10000}
+            price={settings?.pricing && settings?.usd_cny ? 5 * settings.pricing.search_request_usd * settings.usd_cny : undefined}
+            open={id => {
+              setShowViralSearch(false);
+              openDetail(id);
+            }}
+            reload={reload}
+          />
+        </Modal>
+      )}
+      {comparison && localDouyin && (
+        <Modal title="多条视频对照" wide close={() => setComparison(null)}>
+          <ReferenceComparison selected={comparison} aiConfigured={Boolean(overview.configured.deepseek)} commentPrice={commentPrice}
+            open={id => {setComparison(null); openDetail(id);}} notify={notify} onSave={reload}
+            onProject={id => {setComparison(null); setOpenedDouyinProject(id); openDouyin("topics");}}/>
+        </Modal>
       )}
       {detailId && (
         <MaterialDetail
@@ -1601,6 +1652,7 @@ function MaterialDetail({
   latestTask?: Row;
   cancelTask: (id: string) => void;
 }) {
+  const { active: recording, text: recordingText } = useRecording();
   const [v, setV] = useState<Row | null>(null);
   const [tab, setTab] = useState(initialTab);
   const [text, setText] = useState("");
@@ -1701,8 +1753,8 @@ function MaterialDetail({
               <span>{v.author || "作者待补全"}</span>
               <span>{v.published_at ? `发布于 ${fmtFullDate(v.published_at)}` : "发布时间未知"}</span>
             </div>
-            <h3>{v.title.length > 160 ? v.title.slice(0, 160) + "…" : v.title}</h3>
-            {v.title.length > 160 && <details className="source-description"><summary>展开完整简介</summary><p>{v.title}</p></details>}
+            <h3>{recordingText(v.title.length > 160 ? v.title.slice(0, 160) + "…" : v.title)}</h3>
+            {v.title.length > 160 && <details className="source-description"><summary>展开完整简介</summary><p>{recordingText(v.title)}</p></details>}
             <div className="detail-actions">
               <a
                 href={v.url}
@@ -1755,7 +1807,8 @@ function MaterialDetail({
                 <textarea
                   className="transcript-editor"
                   placeholder="粘贴你已有的逐字稿；图文素材可粘贴正文。"
-                  value={text}
+                  readOnly={recording}
+                  value={recordingText(text)}
                   onChange={(e) => {
                     setText(e.target.value);
                     setDirty(true);
@@ -1882,7 +1935,8 @@ function MaterialDetail({
                 <Field label="我的备注">
                   <textarea
                     rows={3}
-                    value={edit.notes}
+                    readOnly={recording}
+                    value={recordingText(edit.notes || "")}
                     onChange={(e) =>
                       changeLabels({ ...edit, notes: e.target.value })
                     }

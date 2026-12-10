@@ -14,7 +14,7 @@ jobs:
         with:
           node-version: '22'
       - name: Install test dependencies
-        run: python -m pip install -r assets/workbench/backend/requirements.txt -r assets/workbench/backend/requirements-dev.txt
+        run: python -m pip install -r assets/workbench/backend/requirements.txt -r assets/workbench/ai-monitor/requirements.txt -r assets/workbench/backend/requirements-dev.txt
       - name: Build frontend
         working-directory: assets/workbench/frontend
         run: |
@@ -23,6 +23,33 @@ jobs:
       - name: Test frontend helpers
         working-directory: assets/workbench/frontend
         run: node --test tests/*.test.mjs
+      - name: Test extension
+        shell: pwsh
+        run: node --test (Get-ChildItem assets/workbench/edge-extension-tests -Filter '*.test.cjs' | ForEach-Object FullName)
       - name: Test backend without paid providers
         working-directory: assets/workbench/backend
         run: python -m pytest -q
+  publish-v0-4-0:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish v0.4.0-beta once
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=v0.4.0-beta
+          test "$(jq -r .version release.json)" = "${version#v}" || exit 0
+          if gh release view "$version" >/dev/null 2>&1; then exit 0; fi
+          archive="creator-workbench-$version.zip"
+          git archive --format=zip --prefix="creator-workbench/" --output="$RUNNER_TEMP/$archive" HEAD
+          (cd "$RUNNER_TEMP" && sha256sum "$archive" > "$archive.sha256")
+          gh release create "$version" --target "$GITHUB_SHA" --prerelease --title "自媒体选题工作台 $version" \
+            --notes "Windows 独立安装包。新增 GitHub 中文全文、Skill 时间标记、Star 指标与选题排名，以及作品数据复盘。解压后运行 assets/workbench/安装工作台.cmd，按需填写自己的账号和 API 密钥。" \
+            "$RUNNER_TEMP/$archive" "$RUNNER_TEMP/$archive.sha256"
+

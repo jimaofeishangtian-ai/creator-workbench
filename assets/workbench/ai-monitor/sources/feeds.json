@@ -1,0 +1,9 @@
+{
+  "version": "2026-09-29",
+  "sources": [
+    {"id": "rss-huggingface", "name": "Hugging Face Blog", "url": "https://huggingface.co/blog/feed.xml", "tier": "T1", "first_party": true, "use_proxy": true},
+    {"id": "rss-github-ai", "name": "GitHub Blog · AI & ML", "url": "https://github.blog/ai-and-ml/feed/", "tier": "T1", "first_party": true},
+    {"id": "rss-simon-willison", "name": "Simon Willison", "url": "https://simonwillison.net/atom/everything/", "tier": "T2", "first_party": false},
+    {"id": "rss-latent-space", "name": "Latent Space", "url": "https://www.latent.space/feed", "tier": "T2", "first_party": false}
+  ]
+}

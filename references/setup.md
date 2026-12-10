@@ -1,34 +1,26 @@
-# 安装与宿主兼容
+# 安装与账号配置
 
-首发为Windows本地分享测试版。推荐Python3.10—3.12、满足Vite7要求的Node.js（20.19+或22.12+），现有浏览器；首次安装需联网。FFmpeg用于HEIC封面转换与本地语音转写；普通JPEG/WebP/PNG封面和关键词推荐不需要它，转写模型只在语音转写时安装。
+## 本机运行
 
-## 宿主
+适用 Windows。建议 Python 3.10 或 3.11，并加入 PATH。下载的是包含预构建前端的 ZIP 时，日常安装不依赖 Node.js。开发构建使用 Node.js 22。
 
-- WorkBuddy官方文档说明可上传本地技能包；在“添加技能/上传Skill”选择ZIP。是否具备可控的本机浏览器、文件与命令工具仍由运行时检查。
-- 豆包工作：有本地文件/命令能力时解压到授权目录，发送“读取根目录SKILL.md并从环境检查开始”。普通聊天附件或云端执行不等于连接本人本机登录。未在豆包工作实际机器验收，不承诺平台所有版本原生安装格式一致。
-- Codex/Claude Code等：将根目录作为技能目录或要求读取SKILL.md。所有工具按宿主自己的权限和接口使用，没有强依赖Codex的MCP名称。
-
-官方资料（2026-11-07核对）：
-
-- WorkBuddy：[Skills导入](https://www.workbuddy.ai/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/Skills)
-- 豆包：[Skill接入指南](https://open.doubao.com/document/doubao-developer-guide/skill-integration-guide)说明Skill与连接器职责不同；开放平台接入不证明某个客户端已有本地浏览器权限。
-
-## 操作
-
-在包根目录运行：
-
-```
+```powershell
 python scripts/workbench.py doctor
 python assets/workbench/scripts/install.py
 python assets/workbench/scripts/start.py
 ```
 
-也可以双击assets/workbench/内“安装工作台.cmd”“启动工作台.cmd”。安装器创建项目自己的.venv，安装声明依赖并构建页面，不会安装浏览器扩展或代登录。FFmpeg提示不影响收藏。
+也可以双击 `assets/workbench` 下的「安装工作台.cmd」和「启动工作台.cmd」。启动器会打开本机 8765 端口并带入初始设置码。用自己的密码注册。合适的宿主 Agent 需要实际能访问本机文件和终端，浏览器连接需要单独核实。
 
-首次页面在http://127.0.0.1:8765/，设置码只由本机启动器读取，用户自己设置密码。不要删除auth、复制会话或把初始码发送远端。若本机已有另一套8765工作台，启动器会拒绝接管；先正常退出旧服务，或由有能力的Agent做独立端口与扩展配置适配，不能只改服务端口忘记扩展。
+可选本地转写。先安装 FFmpeg 并加到 PATH，再执行 `python assets/workbench/scripts/install.py --with-asr`。下载语音识别模型按工作台提示操作。用现成字幕或粘贴文稿可直接进入研读。
 
-数据在assets/workbench/runtime/。该目录以及.venv、node_modules、缓存、API密钥、浏览器配置、日志、用户访谈和导入关注列表**不要再次打包分享**。新用户须用自己的账号与密钥。
+## 首次配置
 
-手机可在「手机与设备」按需开启扫码连接，或用本包scripts/phone-access.py；首次会下载校验官方Cloudflare组件。临时公网HTTPS网址配合工作台独立登录，用户自己设置至少8位密码。电脑关机/休眠断开，重建连接会换网址，5G验收由用户实际完成；公网禁止密钥/配对/设置修改。不开启时不暴露公网。不默认启用开机启动。
+1. 左侧进入「我的」，设置内容方向和发现关键词。跨行业用户按自己的创作方向填写。
+2. 需要抖音数据时，在「我的」填自己的 TikHub API 密钥，按账号实际单价确认费用和预算。需要模型分析与 GitHub 中文内容时，同样配置自己的 DeepSeek。
+3. 收藏走 [本机浏览器配对](browser-adapters.md)。评论等开放平台能力走用户自己安装的抖音开放平台 CLI，由用户扫码授权。
+4. 数据复盘在「账号数据复盘」导入自己的平台导出表。先核对导入识别结果及统计区间，再看作品明细和排序。
+5. 需要从手机访问时，在「手机与设备」按实际网络配置连接。临时扫码连接会创建可经互联网访问的地址，使用本机创建的工作台密码登录。按需关闭，远程登录被限制修改账号连接和密钥。已有 Tailscale 的用户可填写自己配置的私有 HTTPS 地址。
 
-2026-11-08封面兼容：工作台通过本机受认证接口读取并缓存封面，HEIC封面使用FFmpeg转换为JPEG。无需重新登录抖音，也不额外调用付费数据接口；缺少FFmpeg或封面已失效时显示占位提示，仍可打开原片。需要HEIC封面时在本机安装FFmpeg；普通JPEG/WebP/PNG无需转换。
+先用 `/api/health` 核对实例，再看本机初始页面。默认从空数据开始。遇到端口占用时保留现有实例运行并核对其身份。导出、备份和替换版本按当前工作台提供的入口操作。
+

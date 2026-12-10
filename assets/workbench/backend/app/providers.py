@@ -258,6 +258,15 @@ class TikHub:
             raise TaskError("invalid_response", "数据服务返回了其他作品，已停止写入以免关联错素材")
         return result
 
+    def public_comments(self, identity):
+        # The provider recommends its default page size for this endpoint.
+        try:
+            return self.request("/api/v1/douyin/app/v3/fetch_video_comments", {"aweme_id": identity, "cursor": 0})
+        except TaskError as exc:
+            if exc.code == "balance_required":
+                raise TaskError("balance_required", "TikHub 余额不足，暂时无法读取公开评论。可以在本页粘贴评论继续整理。") from exc
+            raise
+
     def posts(self, creator_id, cursor=0):
         return self.request("/api/v1/douyin/app/v3/fetch_user_post_videos", {"sec_user_id": creator_id, "max_cursor": cursor, "count": 20, "sort_type": 0, "channel": "normal"})
 
@@ -270,11 +279,11 @@ class TikHub:
     def hot_search(self):
         return self.request('/api/v1/douyin/web/fetch_hot_search_result', retry_transient=False)
 
-    def search(self, keyword, *, sort_type="0", publish_time="7"):
+    def search(self, keyword, *, sort_type="0", publish_time="7", content_type="0", cursor=0, search_id="", backtrace=""):
         # Search jobs own the bounded server-error retry budget. Never multiply
         # retries here, including the generic adapter's HTTP 400 retry.
         # Collect a week so the local 24h/72h/7d views can filter the same sample.
-        return self.request("/api/v1/douyin/search/fetch_video_search_v2", body={"keyword": keyword, "cursor": 0, "sort_type": sort_type, "publish_time": publish_time, "filter_duration": "0", "content_type": "0", "search_id": "", "backtrace": ""}, retry_transient=False)
+        return self.request("/api/v1/douyin/search/fetch_video_search_v2", body={"keyword": keyword, "cursor": cursor, "sort_type": sort_type, "publish_time": publish_time, "filter_duration": "0", "content_type": content_type, "search_id": search_id, "backtrace": backtrace}, retry_transient=False)
 
 
 class DeepSeek:
@@ -327,6 +336,8 @@ class DeepSeek:
         reservation = budget.reserve("model", purpose, estimate)
         try:
             request_body = {"model": settings["model"], "messages": [{"role": "system", "content": system}, {"role": "user", "content": [{"type": "text", "text": content}, *image_parts] if image_parts else content}], "response_format": {"type": "json_object"}, "thinking": {"type": "disabled"}, "temperature": 0.5 if purpose == "analysis" else 0.8, "max_tokens": max_tokens, "stream": True, "stream_options": {"include_usage": True}}
+            if purpose in {"github_hotspot_reading", "github_hotspot_previews", "github_hotspot_insights"}:
+                request_body["temperature"] = 0.15
             if deep_thinking:
                 request_body["thinking"] = {"type": "enabled"}
                 request_body["reasoning_effort"] = "max"

@@ -32,7 +32,13 @@ def main():
     sub.add_parser('status')
     args=p.parse_args()
     if args.command=='doctor':
-        return {'system':sys.platform,'python':sys.version.split()[0],'node':bool(shutil.which('node')),'npm':bool(shutil.which('npm.cmd' if os.name=='nt' else 'npm')),'ffmpeg_optional':bool(shutil.which('ffmpeg')),'venv_installed':(APP/'.venv').exists(),'data_exists':(RUNTIME/'workbench.sqlite3').exists(),'data_directory':str(RUNTIME),'browser_control':'由宿主Agent另行核实；脚本不能授予本机浏览器访问权','release':'0.3.0-beta'}
+        return {'system':sys.platform,'python':sys.version.split()[0],'node':bool(shutil.which('node')),'npm':bool(shutil.which('npm.cmd' if os.name=='nt' else 'npm')),'ffmpeg_optional':bool(shutil.which('ffmpeg')),'venv_installed':(APP/'.venv').exists(),'data_exists':(RUNTIME/'workbench.sqlite3').exists(),'data_directory':str(RUNTIME),'browser_control':'由宿主Agent另行核实；脚本不能授予本机浏览器访问权','release':'0.4.0-beta'}
+    runtime_python = APP / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    if sys.prefix == sys.base_prefix:
+        if not runtime_python.is_file():
+            raise ValueError("请先运行工作台安装脚本")
+        import subprocess
+        raise SystemExit(subprocess.call([str(runtime_python), str(Path(__file__).resolve()), *sys.argv[1:]]))
     Store,validate_profile,apply_profile,validate_following,select_following=modules()
     # This helper is scoped to the distribution only, regardless of process environment.
     store=Store(RUNTIME)

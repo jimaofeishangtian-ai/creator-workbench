@@ -1,0 +1,191 @@
+.ai-hotspots { max-width: 1040px; margin-inline: auto; }
+.ai-hotspot-report, .ai-hotspot-list article {
+  background: #fff;
+  border: 1px solid #e0e5da;
+  border-radius: 14px;
+}
+.ai-hotspot-report { padding: 18px 22px; margin-block: 16px; }
+.ai-hotspot-report-top, .ai-hotspot-date, .ai-hotspot-times, .ai-hotspot-meta, .ai-hotspot-reason {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.ai-hotspot-report-top { justify-content: space-between; }
+.ai-hotspot-date { gap: 6px; min-width: 0; }
+.ai-hotspot-date label, .ai-hotspot-link { display: inline-flex; gap: 6px; align-items: center; }
+.ai-hotspot-date label { color: #4d5c46; font-size: 13px; font-weight: 600; margin-right: 4px; }
+.ai-hotspot-date select {
+  background: #fff;
+  border: 1px solid #dbe2d6;
+  border-radius: 8px;
+  color: #263424;
+  font: inherit;
+  font-size: 13px;
+  min-height: 40px;
+  padding: 4px 8px;
+}
+.ai-hotspot-date button { min-width: 38px; min-height: 40px; padding: 5px; justify-content: center; }
+.ai-hotspot-count { font-size: 13px; color: #48613b; font-weight: 600; }
+.ai-hotspot-times, .ai-hotspot-meta, .ai-hotspot-sources { color: #53614e; font-size: 12px; }
+.ai-hotspot-times { margin-top: 10px; }
+.ai-hotspot-state {
+  margin-block: 12px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #faf3e5;
+  color: #674912;
+  font-size: 13px;
+  line-height: 1.55;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.ai-hotspot-sources { margin-top: 10px; }
+.ai-hotspot-sources summary { cursor: pointer; padding-block: 6px; }
+.ai-hotspot-sources ul { padding: 0; margin: 4px 0 0; list-style: none; display: grid; gap: 6px 18px; grid-template-columns: repeat(auto-fit,minmax(min(100%,235px),1fr)); }
+.ai-hotspot-sources li { display: flex; justify-content: space-between; gap: 12px; }
+.ai-hotspot-sources p { margin: 8px 0 0; }
+.ai-hotspot-list { padding: 0; margin: 0; list-style: none; display: grid; gap: 12px; }
+.ai-hotspot-list article { padding: 18px 22px; overflow-wrap: anywhere; }
+.ai-hotspot-meta { margin: 0 0 6px; }
+.ai-hotspot-meta span:first-child { color: #405c31; font-weight: 650; }
+.ai-hotspot-list h2 { margin: 0; font-size: 18px; line-height: 1.45; color: #243022; }
+.ai-hotspot-summary { margin: 7px 0 0; color: #445141; line-height: 1.6; font-size: 14px; }
+.ai-hotspot-reason { margin: 8px 0 0; gap: 4px 8px; color: #4d6142; font-size: 13px; }
+.ai-hotspot-link { min-height: 44px; color: #365733; font-weight: 650; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.ai-hotspot-empty { padding: 18px 0; color: #53614e; }
+@media (max-width: 620px) {
+  .ai-hotspot-report, .ai-hotspot-list article { padding: 13px 12px; }
+  .ai-hotspot-date label { flex-basis: 100%; }
+  .ai-hotspot-date button, .ai-hotspot-date select { min-height: 44px; }
+  .ai-hotspot-list h2 { font-size: 16px; }
+}
+
+.ai-hotspot-title-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ai-hotspot-title-button:hover .ai-hotspot-read-action { text-decoration: underline; text-underline-offset: 4px; }
+.ai-hotspot-read-action { display: inline-flex; align-items: center; gap: 5px; color: #5541a2; font-size: 13px; }
+.ai-hotspot-card-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.ai-hotspot-github-reason { margin: 9px 0 0; color: #4e4b62; font-size: 13px; line-height: 1.65; }
+.ai-hotspot-github-reason strong { color: #564293; margin-inline-end: 8px; }
+
+.ai-hotspot-back { margin-bottom: 16px; }
+.ai-hotspot-reader { background: #fff; border: 1px solid #e5e2ef; border-radius: 18px; overflow-wrap: anywhere; }
+.ai-hotspot-reader-head, .ai-hotspot-reader-body, .ai-hotspot-reader-footer { padding: 24px clamp(16px, 4vw, 44px); }
+.ai-hotspot-reader-head h1 { color: #242039; font-size: clamp(22px, 3.4vw, 36px); margin: 10px 0 0; line-height: 1.2; }
+.ai-hotspot-reader-head h1:focus { outline: none; }
+.ai-hotspot-reader-intro { display: grid; gap: 15px; margin-top: 22px; }
+.ai-hotspot-reader-intro section { padding: 16px 18px; border-radius: 12px; background: #f7f6fb; }
+.ai-hotspot-reader-intro section.ai-hotspot-reader-reason { background: #f3effd; }
+.ai-hotspot-reader-intro h2, .ai-hotspot-readme-heading h2 { margin: 0; color: #3f316c; font-size: 16px; }
+.ai-hotspot-reader-intro p { margin: 7px 0 0; color: #383445; white-space: pre-line; line-height: 1.75; font-size: 15px; }
+.ai-hotspot-reader-body, .ai-hotspot-reader-footer { border-top: 1px solid #eae7f1; }
+.ai-hotspot-readme-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 10px; color: #615099; }
+.ai-hotspot-readme-heading span { color: #666174; font-size: 12px; margin-inline-start: auto; }
+.ai-hotspot-readme { max-width: 76ch; margin: 26px auto 0; color: #2b2939; font-size: 15px; line-height: 1.8; }
+.ai-hotspot-readme :is(h2, h3, h4, h5, h6) { margin-block: 1.45em .5em; line-height: 1.35; color: #242039; }
+.ai-hotspot-readme p { margin-block: .65em; }
+.ai-hotspot-readme ul, .ai-hotspot-readme ol { padding-inline-start: 1.5em; }
+.ai-hotspot-readme pre { padding: 14px; background: #f4f2fa; border-radius: 9px; overflow: auto; }
+.ai-hotspot-readme code, .ai-hotspot-readme kbd { font-size: .9em; padding-inline: .24em; border-radius: 4px; background: #f2eff8; }
+.ai-hotspot-readme pre code { padding-inline: 0; background: none; overflow-wrap: normal; }
+.ai-hotspot-readme blockquote { margin-inline: 0; padding-inline-start: 14px; border-inline-start: 3px solid #cfc4ec; }
+.ai-hotspot-readme details { padding: 10px 12px; border: 1px solid #e8e3f2; border-radius: 8px; }
+.ai-hotspot-readme summary { cursor: pointer; font-weight: 600; }
+.ai-hotspot-table-scroll { max-width: 100%; overflow: auto; }
+.ai-hotspot-readme table { border-collapse: collapse; text-align: left; min-width: min(100%, 380px); }
+.ai-hotspot-readme th, .ai-hotspot-readme td { padding: 6px 10px; border: 1px solid #e6e1ef; vertical-align: top; }
+.ai-hotspot-readme th { background: #f7f5fb; }
+.ai-hotspot-readme hr { border: 0; border-top: 1px solid #e8e3f2; margin-block: 20px; }
+.ai-hotspot-progress { display: grid; gap: 10px; margin-top: 15px; color: #534b68; font-size: 14px; }
+.ai-hotspot-progress progress { width: min(100%, 290px); height: 8px; accent-color: #7250bc; }
+.ai-hotspot-reader-footer .ai-hotspot-link { color: #564293; font-size: 14px; }
+@media (max-width: 620px) {
+  .ai-hotspot-reader-head, .ai-hotspot-reader-body, .ai-hotspot-reader-footer { padding-block: 16px; }
+  .ai-hotspot-reader-intro section { padding: 13px 12px; }
+  .ai-hotspot-readme-heading span { margin-inline-start: 0; }
+}
+
+
+.github-hotspots-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin: 22px 0 10px;
+}
+.github-hotspots-heading h2, .github-hotspots-other-heading {
+  font-size: 16px;
+  color: #31294a;
+  margin: 0;
+}
+.github-hotspots-other-heading { margin: 25px 0 10px; }
+.github-hotspots-heading label { display: flex; align-items: center; gap: 7px; color: #5a5268; font-size: 13px; }
+.github-hotspots-heading select {
+  max-width: 100%;
+  min-height: 36px;
+  padding: 5px 8px;
+  border: 1px solid #e1dbea;
+  border-radius: 8px;
+  background-color: #fff;
+  color: #342855;
+  font: inherit;
+}
+.github-skill-badge {
+  padding: 2px 7px;
+  border-radius: 5px;
+  background-color: #e6f5ee;
+  color: #185c40;
+  font-weight: 650;
+}
+.github-stats {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 7px 16px;
+  margin-block: 4px 10px;
+  font-size: 13px;
+  color: #5c556b;
+}
+.ai-hotspot-reader .github-stats { margin-block: 15px; }
+.github-stats > span { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 3px 5px; max-width: 100%; }
+.github-stats strong, .github-stats time { color: #373046; font-weight: 650; font-variant-numeric: tabular-nums; }
+.github-stat-week strong { color: #205e45; }
+.github-stat-week small, .github-release-tag { color: #6e667d; font-size: 12px; }
+.github-pitch {
+  padding: 11px 13px;
+  margin-block: 9px 10px;
+  border-radius: 9px;
+  background: #f7f4fc;
+  color: #31294a;
+}
+.github-pitch-rating { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 11px; font-size: 12px; }
+.github-priority { color: #4f3780; }
+.github-editorial-stars { display: inline-flex; align-items: center; gap: 3px; color: #80530c; font-weight: 650; }
+.github-pitch-format { color: #5e5175; }
+.github-pitch-angle { margin: 6px 0 0; font-size: 15px; font-weight: 650; line-height: 1.5; }
+.github-pitch-reason { margin: 4px 0 0; color: #50465e; font-size: 13px; line-height: 1.58; }
+@media (max-width: 620px) {
+  .github-hotspots-heading select { min-height: 42px; }
+  .github-stats { gap: 4px 12px; }
+  .github-stat-publication { flex-basis: 100%; }
+}
+

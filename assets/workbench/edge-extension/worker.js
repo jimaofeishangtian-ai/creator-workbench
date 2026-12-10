@@ -90,6 +90,7 @@ chrome.runtime.onStartup.addListener(()=>{void ensureAlarm();void poll();});
 chrome.alarms.onAlarm.addListener(alarm=>{if(alarm.name===ALARM) void poll();});
 void ensureAlarm();
 chrome.runtime.onMessage.addListener((message,_sender,reply)=>{
+  if (!['pair','sync','forget','status'].includes(message.type)) return;
   (async()=>{
     if(message.type==='pair') {
       const data=await local('/pair','POST',{code:String(message.code||'').trim(),extension_id:chrome.runtime.id});
@@ -112,5 +113,91 @@ chrome.runtime.onMessage.addListener((message,_sender,reply)=>{
     }
     return {ok:true,...await chrome.storage.local.get(['message','updatedAt'])};
   })().then(reply).catch(e=>reply({ok:false,message:e.message||'操作未完成'}));
+  return true;
+});
+const CREATOR_ORIGIN = 'https://creator.douyin.com';
+const CREATOR_BRIDGE = 'http://127.0.0.1:8765/api/douyin/creator/bridge';
+
+async function getCreatorAccount() {
+  const tab = await chrome.tabs.create({url: CREATOR_ORIGIN + '/creator-micro/home', active: false});
+  try {
+    await waitForPage(tab.id);
+    const [entry] = await chrome.scripting.executeScript({target: {tabId: tab.id}, func: async () => {
+      const end = Date.now() + 8000;
+      while (Date.now() < end) {
+        const element = document.querySelector('[class*="unique_id-"]');
+        const handle = element?.innerText.match(/^抖音号\s*[：:]\s*([\w.-]+)$/u)?.[1];
+        const name = element?.parentElement?.querySelector('[class*="name-"]')?.innerText.trim();
+        if (handle && name) return {handle: handle.toLowerCase(), name};
+        await new Promise(resolve => setTimeout(resolve, 240));
+      }
+      return null;
+    }});
+    if (!entry.result) throw new Error('未能读取当前抖音号。请在当前浏览器登录抖音创作者中心。');
+    return entry.result;
+  } finally {
+    await chrome.tabs.remove(tab.id).catch(() => {});
+  }
+}
+
+async function creatorBridge(run, path, body) {
+  if (!/^[a-f0-9]{32}$/.test(run?.id) || !/^[\w-]{43}$/.test(run?.token)) throw new Error('投稿会话无效');
+  const response = await fetch(CREATOR_BRIDGE + '/' + run.id + path, {
+    method: body ? 'POST' : 'GET', credentials: 'omit', signal: AbortSignal.timeout(30000),
+    headers: {Authorization: 'Bearer ' + run.token, ...(body ? {'Content-Type': 'application/json'} : {})},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.message || error.detail || '工作台投稿会话不可用');
+  }
+  return response;
+}
+
+async function startCreatorPost(run) {
+  const plan = await (await creatorBridge(run, '/plan')).json();
+  try {
+    if ((await getCreatorAccount()).handle !== plan.handle) {
+      throw new Error('当前抖音账号和预览中的目标账号不同，请在正确账号的浏览器中提交。');
+    }
+    const tab = await chrome.tabs.create({url: CREATOR_ORIGIN + '/creator-micro/content/upload', active: true});
+    await waitForPage(tab.id);
+    await chrome.scripting.executeScript({target: {tabId: tab.id}, files: ['creator-publish.js']});
+    await chrome.scripting.executeScript({
+      target: {tabId: tab.id}, func: (run, plan) => { void globalThis.AIWorkbenchCreatorPost(run, plan); },
+      args: [run, plan],
+    });
+    return {started: true};
+  } catch (error) {
+    await creatorBridge(run, '/stage', {state: 'failed', message: String(error.message).slice(0, 180)}).catch(() => {});
+    throw error;
+  }
+}
+
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (!['creator-account','creator-submit','creator-verify','creator-media','creator-stage'].includes(message.type)) return;
+  const fromApp = sender.url?.startsWith('http://127.0.0.1:8765/');
+  const fromCreator = sender.url?.startsWith(CREATOR_ORIGIN + '/');
+  const doWork = async () => {
+    if (fromApp && message.type === 'creator-account') return getCreatorAccount();
+    if (fromApp && message.type === 'creator-submit') return startCreatorPost(message.run);
+    if (fromCreator && message.type === 'creator-verify') return getCreatorAccount();
+    if (fromCreator && message.type === 'creator-stage') {
+      await creatorBridge(message.run, '/stage', message.body);
+      return true;
+    }
+    if (fromCreator && message.type === 'creator-media') {
+      if (!['video','landscape','portrait'].includes(message.kind) ||
+          !Number.isSafeInteger(message.offset) || message.offset < 0) throw new Error('文件分块参数错误');
+      const path = '/media/' + message.kind + '?offset=' + message.offset;
+      const data = new Uint8Array(await (await creatorBridge(message.run, path)).arrayBuffer());
+      const parts = [];
+      for (let i = 0; i < data.length; i += 0x6000) parts.push(btoa(String.fromCharCode(...data.subarray(i, i + 0x6000))));
+      return parts.join('');
+    }
+    throw new Error('投稿消息来源未获授权');
+  };
+  doWork().then(result => respond({ok: true, result}),
+                error => respond({ok: false, message: error.message || '创作者中心未完成当前操作'}));
   return true;
 });

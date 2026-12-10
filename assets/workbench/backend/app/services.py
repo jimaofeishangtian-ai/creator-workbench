@@ -174,18 +174,19 @@ def follower_observation(store, video):
     return result
 
 
-def ingest(store: Store, video: dict, source="manual", source_key="", *, touch_source=True):
+def ingest(store: Store, video: dict, source="manual", source_key="", *, touch_source=True, observed_at=None):
     identity = str(video["id"])
     existing = store.one("SELECT * FROM videos WHERE id=?", (identity,))
     # Adding a second source can provide only an ID; keep already-known metadata.
-    record = {"id": identity, "title": video.get("title") or (existing or {}).get("title") or f"抖音作品 {identity}", "url": video.get("url") or (existing or {}).get("url") or f"https://www.douyin.com/video/{identity}", "discovered_at": now()}
+    stamp = observed_at or now()
+    record = {"id": identity, "title": video.get("title") or (existing or {}).get("title") or f"抖音作品 {identity}", "url": video.get("url") or (existing or {}).get("url") or f"https://www.douyin.com/video/{identity}", "discovered_at": stamp}
     allowed = {"author", "author_id", "cover", "published_at", "collected_at", "duration", "media_kind", "followers", "followers_at", "likes", "comments", "favorites", "shares", "media_url", "subtitle_url"}
     record.update({k: video[k] for k in allowed if video.get(k) is not None})
     if video.get("followers") is not None and not video.get("followers_at"):
-        record["followers_at"] = now()
+        record["followers_at"] = stamp
     metrics = any(video.get(k) is not None for k in ("likes", "comments", "favorites", "shares"))
     if metrics:
-        record["metrics_at"] = now()
+        record["metrics_at"] = stamp
     if not existing or not existing["manual_classification"] and existing["classification_method"].startswith("初步分类"):
         record.update(preliminary(record["title"]))
     if existing:
@@ -198,9 +199,9 @@ def ingest(store: Store, video: dict, source="manual", source_key="", *, touch_s
             c.execute("INSERT INTO videos (" + ",".join(record) + ") VALUES (" + ",".join("?" for _ in record) + ")", list(record.values()))
     with store.connect() as c:
         if touch_source:
-            c.execute("INSERT INTO sources VALUES (?,?,?,?) ON CONFLICT(video_id,kind,source_key) DO UPDATE SET observed_at=excluded.observed_at", (identity, source, source_key, now()))
+            c.execute("INSERT INTO sources VALUES (?,?,?,?) ON CONFLICT(video_id,kind,source_key) DO UPDATE SET observed_at=excluded.observed_at", (identity, source, source_key, stamp))
         if metrics:
-            c.execute("INSERT INTO snapshots (video_id,sampled_at,likes,comments,favorites,shares,followers) VALUES (?,?,?,?,?,?,?)", (identity, now(), *[video.get(k) for k in ["likes", "comments", "favorites", "shares", "followers"]]))
+            c.execute("INSERT INTO snapshots (video_id,sampled_at,likes,comments,favorites,shares,followers) VALUES (?,?,?,?,?,?,?)", (identity, stamp, *[video.get(k) for k in ["likes", "comments", "favorites", "shares", "followers"]]))
     return not bool(existing)
 
 
@@ -443,19 +444,32 @@ def project(store, identity):
     return p
 
 
+def insert_project(connection, *, video_id, title, creation_mode="tutorial", duration=120):
+    identity = uuid.uuid4().hex
+    stamp = now()
+    references = encode([video_id] if video_id and creation_mode == "commercial" else [])
+    connection.execute(
+        "INSERT INTO projects (id,video_id,title,creation_mode,duration,reference_ids,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)",
+        (identity, video_id, title, creation_mode, duration, references, stamp, stamp),
+    )
+    row = dict(connection.execute("SELECT * FROM projects WHERE id=?", (identity,)).fetchone())
+    connection.execute(
+        "INSERT INTO project_versions (project_id,revision,payload,reason,created_at) VALUES (?,?,?,?,?)",
+        (identity, 1, encode(row), "创建项目", stamp),
+    )
+    return identity
+
+
 def create_project(store, video_id, creation_mode="tutorial", title=""):
     v = store.one("SELECT * FROM videos WHERE id=?", (video_id,)) if video_id else None
     if creation_mode not in {"tutorial", "commercial"} or not v and creation_mode != "commercial":
         raise TaskError("not_found", "素材不存在")
-    identity = uuid.uuid4().hex
     with store.connect() as c:
         c.execute("BEGIN IMMEDIATE")
-        previous = c.execute("SELECT id FROM projects WHERE video_id=? AND creation_mode=? AND stage!='已定稿' ORDER BY updated_at DESC LIMIT 1", (video_id, creation_mode)).fetchone() if video_id else None
+        previous = c.execute("SELECT p.id FROM projects p WHERE p.video_id=? AND p.creation_mode=? AND p.stage!='已定稿' AND NOT EXISTS (SELECT 1 FROM doubao_topics d WHERE d.project_id=p.id) ORDER BY p.updated_at DESC LIMIT 1", (video_id, creation_mode)).fetchone() if video_id else None
         if previous:
             return previous["id"]
-        c.execute("INSERT INTO projects (id,video_id,title,creation_mode,reference_ids,created_at,updated_at) VALUES (?,?,?,?,?,?,?)", (identity, video_id or None, title or (v["title"] if v else "新的AIGC商单"), creation_mode, encode([video_id] if video_id and creation_mode == "commercial" else []), now(), now()))
-        row = dict(c.execute("SELECT * FROM projects WHERE id=?", (identity,)).fetchone())
-        c.execute("INSERT INTO project_versions (project_id,revision,payload,reason,created_at) VALUES (?,?,?,?,?)", (identity, 1, encode(row), "创建项目", now()))
+        identity = insert_project(c, video_id=video_id or None, title=title or (v["title"] if v else "新的AIGC商单"), creation_mode=creation_mode)
         c.execute("UPDATE videos SET state='已选题' WHERE id=?", (video_id,))
     return identity
 
@@ -549,6 +563,8 @@ def backup(store: Store):
     try:
         with store.connect() as src:
             src.backup(dest)
+        from .ai_hotspots import backup_reports
+        backup_reports(store.root, dest)
     finally:
         dest.close()
     return {"name": name, "size": (folder / name).stat().st_size}
@@ -597,6 +613,9 @@ def restore(store: Store, name: str):
         store.set("data_connection_state", {"status": "unverified", "updated_at": now()})
         store.run("UPDATE browser_requests SET state='cancelled' WHERE state IN ('pending','claimed')")
         store.run("UPDATE jobs SET status='cancelled',message='从备份恢复后取消旧任务' WHERE status IN ('queued','running')")
+        store.run("DROP TABLE IF EXISTS ai_hotspot_daily_backup")
+        from .ai_hotspots import restore_reports
+        restore_reports(store.root, c)
         return {"restored": name, "login_required": True}
     finally:
         c.close()

@@ -73,9 +73,22 @@ CREATE TABLE IF NOT EXISTS transcripts (video_id TEXT PRIMARY KEY REFERENCES vid
 CREATE TABLE IF NOT EXISTS analyses (cache_key TEXT PRIMARY KEY, video_id TEXT NOT NULL REFERENCES videos(id) ON DELETE CASCADE, kind TEXT NOT NULL, model TEXT NOT NULL, prompt_version TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, video_id TEXT REFERENCES videos(id), title TEXT NOT NULL, stage TEXT NOT NULL DEFAULT '选开头', duration INTEGER NOT NULL DEFAULT 120, revision INTEGER NOT NULL DEFAULT 1, hooks TEXT NOT NULL DEFAULT '[]', selected_hook TEXT NOT NULL DEFAULT '', content TEXT NOT NULL DEFAULT '', script_kind TEXT NOT NULL DEFAULT '完整脚本', shooting_plan TEXT NOT NULL DEFAULT '[]', verification TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS project_versions (id INTEGER PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, revision INTEGER NOT NULL, payload TEXT NOT NULL, reason TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(project_id,revision));
+CREATE TABLE IF NOT EXISTS doubao_topics (
+ project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+ revision INTEGER NOT NULL DEFAULT 1, source_url TEXT NOT NULL DEFAULT '',
+ payload TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, kind TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', progress INTEGER NOT NULL DEFAULT 0, message TEXT NOT NULL DEFAULT '', result TEXT, error_code TEXT, attempts INTEGER NOT NULL DEFAULT 0, dedup_key TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS active_job_key ON jobs(dedup_key) WHERE status IN ('queued','running') AND dedup_key IS NOT NULL;
 CREATE TABLE IF NOT EXISTS expenses (id TEXT PRIMARY KEY, month TEXT NOT NULL, provider TEXT NOT NULL, kind TEXT NOT NULL, reserved REAL NOT NULL, actual REAL, status TEXT NOT NULL, usage TEXT, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS github_hotspot_insights (
+ report_date TEXT NOT NULL, repo TEXT NOT NULL, metrics TEXT NOT NULL, recommendation TEXT,
+ PRIMARY KEY (report_date, repo)
+);
+CREATE TABLE IF NOT EXISTS github_hotspot_reading (
+ repo TEXT PRIMARY KEY, preview TEXT, document TEXT
+);
+CREATE TABLE IF NOT EXISTS github_hotspot_chunks (chunk_key TEXT PRIMARY KEY, translations TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS schedule_runs (slot TEXT PRIMARY KEY, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS knowledge_items (video_id TEXT PRIMARY KEY REFERENCES videos(id) ON DELETE CASCADE, priority INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'indexed', payload TEXT NOT NULL DEFAULT '{}', error TEXT, updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS knowledge_exports (path TEXT PRIMARY KEY, generated_hash TEXT NOT NULL, updated_at TEXT NOT NULL);
@@ -98,7 +111,13 @@ class Store:
         self.path = self.root / "workbench.sqlite3"
         self.lock = threading.RLock()
         with self.connect() as c:
+            from .account_review import SCHEMA as ANALYTICS_SCHEMA
+            from .douyin_store import SCHEMA as DOUYIN_SCHEMA
             c.executescript(SCHEMA)
+            c.executescript(DOUYIN_SCHEMA)
+            c.executescript(ANALYTICS_SCHEMA)
+            from .douyin_creator_publish import SCHEMA as PUBLISH_SCHEMA
+            c.executescript(PUBLISH_SCHEMA)
             if "media_kind" not in {r[1] for r in c.execute("PRAGMA table_info(videos)")}:
                 c.execute("ALTER TABLE videos ADD COLUMN media_kind TEXT NOT NULL DEFAULT 'video'")
             if "followers_at" not in {r[1] for r in c.execute("PRAGMA table_info(videos)")}:

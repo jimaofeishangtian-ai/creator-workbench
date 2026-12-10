@@ -31,7 +31,7 @@ class JobEngine:
         from .discovery import RETIRED_JOBS
         for kind in RETIRED_JOBS:
             self.store.run("UPDATE jobs SET status='cancelled',error_code='feature_retired',message='功能已退出工作台，历史资料保留',updated_at=? WHERE kind=? AND status IN ('queued','running')",(now(),kind))
-        self.store.run("UPDATE jobs SET status='queued',progress=0,message='进程重启，准备恢复任务' WHERE status='running' AND kind IN ('favorites_probe','favorites_sync','favorites_backfill','backup')")
+        self.store.run("UPDATE jobs SET status='queued',progress=0,message='进程重启，准备恢复任务' WHERE status='running' AND kind IN ('favorites_probe','favorites_sync','favorites_backfill','backup','ai_hotspot_scan')")
         self.store.run("UPDATE jobs SET status='attention',error_code='interrupted',message='任务被中断，结果与费用可能已发生，请检查后重试' WHERE status='running'")
         self.worker = threading.Thread(target=self.loop, daemon=True, name="workbench-jobs")
         self.scheduler = threading.Thread(target=self.schedule_loop, daemon=True, name="workbench-schedule")
@@ -124,6 +124,18 @@ class JobEngine:
                         partial = bool((result or {}).get("failed_keywords") or (result or {}).get("failed_creators"))
                         if job['kind']=='hotspot_sync':partial=bool(result.get('issues') or any(q['status']=='failed' for q in result.get('queries',[])))
                         message = f"搜索部分完成：{result['completed_keywords']}个关键词成功，{len(result['failed_keywords'])}个需要处理" if job["kind"] == 'search' and partial else f"博主同步部分完成：{result['completed_creators']}个成功，{len(result['failed_creators'])}个需要处理" if job["kind"] == 'creators_sync' and partial else "已完成"
+                        if job["kind"] == "ai_hotspot_scan":
+                            partial = bool(result.get("failed_sources"))
+                            message = f"AI 热点采集 {result['collected']} 条候选"
+                            if "items" in result:
+                                message += f"，日报精选 {result['items']} 条"
+                            if partial:
+                                message += "，部分信源异常"
+                        if job["kind"] == "viral_search":
+                            message = f"搜索{'部分完成' if partial else '完成'}：{result['qualified_count']}条达到点赞门槛"
+                        if job["kind"] == "doubao_rank":
+                            partial = bool(result.get("warning"))
+                            message = result.get("warning") or f"已查 {result['pages']} 页，筛出 {len(result['items'])} 条双标签视频"
                         if job["kind"] == "search":
                             message += f"；请求{result['request_attempts']}次，其中自动重试{result['retry_attempts']}次"
                         if job['kind']=='hotspot_sync':message=f"热点推荐：{result['completed_queries']}/{len(result['queries'])}个查询完成，{result['observed_videos']}条样本；数据请求{result['request_attempts']}次"
@@ -146,6 +158,36 @@ class JobEngine:
         from .discovery import RETIRED_JOBS
         if kind in RETIRED_JOBS:
             raise TaskError('feature_retired','已移除知识库/制作任务，保留已有资料，不再执行后续请求')
+        if kind == "ai_hotspot_scan":
+            from .ai_hotspots import run_scan
+            from .github_hotspot_insights import JOB as INSIGHTS_JOB
+            from .github_reading import PREVIEW_JOB
+            result = run_scan(self.store.root, payload.get("slot"), progress)
+            if result.get("items"):
+                day = result["date"]
+                if get_secret(self.store, "deepseek") and self.store.settings()["pricing"]["confirmed"]:
+                    self.enqueue(PREVIEW_JOB, {"date": day}, dedup_key=f"github-previews:{day}")
+                self.enqueue(INSIGHTS_JOB, {"date": day}, dedup_key=f"github-insights:{day}")
+            return result
+        if kind == "github_hotspot_insights":
+            from .github_hotspot_insights import prepare_insights
+            return prepare_insights(self.store, payload["date"], progress)
+        if kind == "github_hotspot_previews":
+            from .github_reading import prepare_previews
+            return prepare_previews(self.store, payload["date"], progress)
+        if kind == "github_hotspot_reading":
+            from .github_reading import prepare_reading
+            return prepare_reading(self.store, payload["date"], payload["identity"], progress)
+        if kind == "reference_compare":
+            from .reference_compare import run_comparison
+            return run_comparison(self.store, payload["ids"], payload["fetch_missing"], payload["use_ai"], progress,
+                                  use_tikhub=payload.get("use_tikhub", False))
+        if kind == "viral_search":
+            from .viral_search import run_search
+            return run_search(self.store, payload["prompt"], progress)
+        if kind == "doubao_rank":
+            from .doubao_topics import LEGACY_RANK_DAYS, refresh_rank
+            return refresh_rank(self.store, progress, days=payload.get("days", LEGACY_RANK_DAYS))
         if kind=='hotspot_sync':
             from .hotspots import refresh_hotspots
             previous = self.store.one("SELECT result FROM jobs WHERE id=? AND kind='hotspot_sync'", (payload.get('retry_from',''),)) if payload.get('retry_from') else None
@@ -403,6 +445,10 @@ class JobEngine:
                     self.once(f"favorites:{current:%Y-%m-%d}:{minute // interval}", "favorites_sync")
         if self.store.one("SELECT id FROM auth"):
             self.once(f"backup:{current:%Y-%m-%d}", "backup")
+            from .ai_hotspots import PYTHON, scan_slot
+            if PYTHON.is_file() and (PYTHON.parents[2] / "ai-monitor" / "workbench_run.py").is_file():
+                slot = scan_slot(current)
+                self.once(f"ai-hotspots:{slot:%Y-%m-%d:%H}", "ai_hotspot_scan", {"slot": slot.isoformat()})
 
     def daily_search_covered(self, current, keywords):
         expected={w.strip().casefold() for w in keywords if w.strip()}

@@ -173,7 +173,7 @@ def test_owned_export_never_overwrites_unregistered_existing_file_and_scrubs_cre
     root=configure(store,tmp_path)/knowledge.FOLDER;root.mkdir()
     (root/'existing.md').write_text('用户原文',encoding='utf-8')
     assert knowledge.write_owned(store,root,'existing.md','生成内容')=='conflict'
-    knowledge.write_owned(store,root,'safe.md','密钥 '+'sk-'+'0'*32)
+    knowledge.write_owned(store,root,'safe.md','测试 sk-abcdefghijklmnopqrstuvwxyz123456')
     assert 'sk-' not in (root/'safe.md').read_text(encoding='utf-8')
     with pytest.raises(TaskError):knowledge.write_owned(store,root,'../escape.md','内容')
 

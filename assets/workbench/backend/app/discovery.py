@@ -38,6 +38,7 @@ def decorate(store,row):
         from .onboarding import match_domain
         matches=match_domain(row,domain)
         row['domain_matches']=matches
+        if matches:reasons.append('领域匹配：'+'、'.join(matches[:3]))
     watched=store.one('SELECT name FROM creators WHERE id=? AND enabled=1',(row.get('author_id'),))
     if watched:reasons.append('来自你跟踪的对标：'+watched['name'])
     for source in row.get('sources',[]):

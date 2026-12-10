@@ -75,8 +75,18 @@ export const sources: Record<string, string> = {
   creator: "对标监控",
   search: "热点发现",
   manual: "手动添加",
+  viral_search: "一句话找爆款",
+  douyin_cli: "抖音官方搜索",
+  doubao_search: "豆包双标签榜",
+  douyin_comments: "我的抖音评论",
+  reference_compare: "多条视频对照",
 };
 export const jobNames: Record<string, string> = {
+  ai_hotspot_scan: "AI 热点采集",
+  github_hotspot_previews: "GitHub 中文项目简介",
+  github_hotspot_reading: "GitHub README 中文全文",
+  github_hotspot_insights: "GitHub 指标与选题排名",
+  doubao_rank: "刷新豆包点赞榜",
   favorites_login: "连接抖音",
   favorites_status: "检查抖音会话",
   favorites_probe: "验证Edge收藏读取",
@@ -87,6 +97,9 @@ export const jobNames: Record<string, string> = {
   video_refresh: "更新素材数据",
   search: "更新低粉爆款",
   hotspot_sync: "更新热点推荐",
+  viral_search: "一句话找爆款",
+  douyin_cli: "抖音官方搜索",
+  douyin_comments: "我的抖音评论",
   classify: "AI分类",
   transcribe: "本机转写",
   analyze: "研读拆解",
@@ -97,6 +110,7 @@ export const jobNames: Record<string, string> = {
   knowledge_deep: "重点素材深读",
   commercial_analyze: "商单参考拆解",
   brief_extract: "自动整理甲方Brief",
+  reference_compare: "多条视频对照",
   visual_analyze: "关键帧与前5秒拆解",
 };
 export const jobStates: Record<string, string> = {

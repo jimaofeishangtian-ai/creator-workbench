@@ -212,8 +212,9 @@ def test_extension_download_contains_only_component_files_and_narrow_permissions
     assert response.status_code==200
     with zipfile.ZipFile(io.BytesIO(response.content)) as z:
         names=z.namelist()
-        assert len(names)==9 and all(n.startswith('edge-extension/') for n in names)
+        assert len(names)==10 and all(n.startswith('edge-extension/') for n in names)
+        assert 'edge-extension/creator-publish.js' in names
         assert not any(n.endswith(('.sqlite3','.env')) for n in names)
         manifest=json.loads(z.read('edge-extension/manifest.json'))
         assert set(manifest['permissions'])=={'scripting','storage','alarms'}
-        assert set(manifest['host_permissions'])=={'https://www.douyin.com/*','http://127.0.0.1/*'}
+        assert set(manifest['host_permissions'])=={'https://www.douyin.com/*','https://creator.douyin.com/*','http://127.0.0.1/*'}

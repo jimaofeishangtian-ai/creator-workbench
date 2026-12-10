@@ -110,13 +110,14 @@ def create_app(directory: Path | None = None, *, run_jobs=True, phone_port=8765)
         if public_phone and (path.startswith(("/api/edge/", "/api/secrets/", "/api/backups", "/api/connections/", "/api/system")) or path == "/api/auth/setup" or path == "/api/settings" and request.method != "GET" or path.startswith("/api/phone/") and path != "/api/phone/status"):
             return JSONResponse({"message": "这项设置请在电脑工作台操作"}, status_code=403)
         bridge_path = request.url.path.startswith("/api/edge/bridge/")
-        bridge_origin = request.headers.get("origin", "") if bridge_path else ""
-        if bridge_path:
+        creator_bridge = path.startswith("/api/douyin/creator/bridge/")
+        bridge_origin = request.headers.get("origin", "") if bridge_path or creator_bridge else ""
+        if bridge_path or creator_bridge:
             if host not in {"localhost", "127.0.0.1", "testserver"}:
                 return JSONResponse({"message": "Edge连接接口仅供电脑本机使用"}, status_code=403)
             match = ORIGIN.fullmatch(bridge_origin) if bridge_origin else None
-            registered = store.one("SELECT extension_id FROM browser_bridge WHERE id=1")
-            origin_ok = bool(match and (request.url.path.endswith("/pair") or registered and registered["extension_id"] == match[1]))
+            registered = store.one("SELECT extension_id FROM browser_bridge WHERE id=1") if bridge_path else None
+            origin_ok = bool(match and (creator_bridge or path.endswith("/pair") or registered and registered["extension_id"] == match[1]))
             if bridge_origin and not origin_ok:
                 return JSONResponse({"message": "未获准的浏览器扩展来源"}, status_code=403)
             if request.method == "OPTIONS":
@@ -126,7 +127,7 @@ def create_app(directory: Path | None = None, *, run_jobs=True, phone_port=8765)
             length = request.headers.get("content-length", "")
             if length.isdigit() and int(length) > 3_000_000:
                 return Response(status_code=413)
-        if not bridge_path and request.method not in {"GET", "HEAD", "OPTIONS"}:
+        if not (bridge_path or creator_bridge) and request.method not in {"GET", "HEAD", "OPTIONS"}:
             origin = request.headers.get("origin")
             if origin:
                 o = urlparse(origin)
@@ -158,6 +159,13 @@ def create_app(directory: Path | None = None, *, run_jobs=True, phone_port=8765)
             phone.last_visit = now()
         return session
 
+    from .douyin_routes import router as douyin_router
+    from .doubao_topics import router as doubao_router
+    from .account_review import router as account_review_router
+    app.include_router(douyin_router(store, require_auth, engine))
+    app.include_router(doubao_router(store, require_auth))
+    app.include_router(account_review_router(store, require_auth))
+
     def auth_response(request):
         token, csrf = create_session(store)
         response = JSONResponse({"authenticated": True, "csrf": csrf})
@@ -167,6 +175,29 @@ def create_app(directory: Path | None = None, *, run_jobs=True, phone_port=8765)
     @app.get("/api/health")
     def health():
         return {"status": "ok", "app": "AIWorkbench", "version": "1.0.0", "instance_id":hashlib.sha256(str(store.root.resolve()).encode()).hexdigest()[:16]}
+
+    @app.get("/api/ai-hotspots", dependencies=[Depends(require_auth)])
+    def ai_hotspot_feed(date: str | None = None):
+        from .ai_hotspots import feed
+        from .github_hotspot_insights import add_insights
+        from .github_reading import add_previews
+        return add_previews(store, add_insights(store, feed(store.root, date)))
+
+    @app.get("/api/ai-hotspots/github", dependencies=[Depends(require_auth)])
+    def github_hotspot_reading(date: str, identity: str):
+        from .github_reading import reading_status, selected_item
+        return reading_status(store, selected_item(store.root, date, identity))
+
+    @app.post("/api/ai-hotspots/github", dependencies=[Depends(require_auth)])
+    def prepare_github_hotspot(date: str, identity: str):
+        from .github_reading import JOB, reading_status, repository, selected_item
+        item = selected_item(store.root, date, identity)
+        reading = reading_status(store, item)
+        if not reading["document"]:
+            engine.enqueue(JOB, {"date": date, "identity": identity},
+                           dedup_key=f"github-readme:{repository(item).lower()}")
+            reading = reading_status(store, item)
+        return reading
 
     @app.get('/api/discovery', dependencies=[Depends(require_auth)])
     def discovery_feed(mode: str='focus', limit: int=10, offset: int=0, exclude_ids: str='', q: str='', track: str='', sort: str='saved', hours: int=72, hot_min_likes: int | None=None):
@@ -322,7 +353,7 @@ def create_app(directory: Path | None = None, *, run_jobs=True, phone_port=8765)
         options = dict(services.COLLECTION_GROUP_LABELS)
         settings=store.settings()
         if settings.get('creator_domain'):
-            options={services.normalize_collection_group(label):label for label in settings['categories'] if len(label)<=40}
+            options={label:label for label in settings['categories']}
             options.setdefault('review','待确认')
             options.setdefault('other','其他')
         for row in store.rows("SELECT DISTINCT v.collection_group FROM videos v WHERE v.collection_group!='' AND " + services.PERSONAL_SCOPE_SQL + " ORDER BY v.collection_group"):
@@ -488,7 +519,15 @@ def create_app(directory: Path | None = None, *, run_jobs=True, phone_port=8765)
         p = services.project(store, identity)
         if format == "json":
             return Response(encode(p), media_type="application/json", headers={"Content-Disposition": f'attachment; filename="project-{identity}.json"'})
-        text = f"# {p['title']}\n\n来源：{p['video']['url'] if p['video'] else ''}\n\n时长：{p['duration']}秒；版本：v{p['revision']}\n\n## 前5秒\n\n{p['selected_hook']}\n\n## {p['script_kind']}\n\n{p['content']}\n\n## 录屏与拍摄清单\n\n"
+        doubao = store.one("SELECT source_url,payload FROM doubao_topics WHERE project_id=?", (identity,))
+        opening = "前3秒" if doubao else "前5秒"
+        if doubao:
+            metadata = f"来源 {doubao['source_url']}\n\n时长 {p['duration']} 秒 · 版本 v{p['revision']}"
+        else:
+            metadata = f"来源：{p['video']['url'] if p['video'] else ''}\n\n时长：{p['duration']}秒；版本：v{p['revision']}"
+        text = f"# {p['title']}\n\n{metadata}\n\n## {opening}\n\n{p['selected_hook']}\n\n## {p['script_kind']}\n\n{p['content']}\n\n## 录屏与拍摄清单\n\n"
+        if doubao:
+            text += json.loads(doubao["payload"]).get("shooting_plan", "") + "\n"
         for shot in p["shooting_plan"]:
             if isinstance(shot, dict):
                 text += "\n" + "\n".join(f"- {k}：{v}" for k, v in shot.items()) + "\n"
@@ -530,7 +569,7 @@ def create_app(directory: Path | None = None, *, run_jobs=True, phone_port=8765)
         folder = Path(__file__).resolve().parents[2] / "edge-extension"
         out = io.BytesIO()
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-            for name in ("manifest.json", "worker.js", "reader.js", "relay.js", "popup.html", "popup.js", "popup.css", "browser-compat.js", "README.md"):
+            for name in ("manifest.json", "worker.js", "reader.js", "relay.js", "creator-publish.js", "popup.html", "popup.js", "popup.css", "browser-compat.js", "README.md"):
                 p = folder / name
                 if not p.is_file():
                     raise TaskError("configuration_required", "本地Edge连接组件尚未准备完成")
@@ -634,12 +673,28 @@ def create_app(directory: Path | None = None, *, run_jobs=True, phone_port=8765)
     def queue_job(body: JobBody):
         from .discovery import RETIRED_JOBS
         if body.kind in RETIRED_JOBS:raise TaskError('feature_retired','工作台已聚焦素材与对标发现，此制作/知识库功能已移除；已有资料保留')
-        allowed = {"favorites_login", "favorites_status", "favorites_probe", "favorites_sync", "favorites_backfill", "video_refresh", "creators_sync", "author_profiles_refresh", "search", "hotspot_sync", "classify", "transcribe", "analyze", "hooks", "script", "backup", "knowledge_sync", "knowledge_deep", "commercial_analyze", "visual_analyze", "brief_extract"}
+        allowed = {"favorites_login", "favorites_status", "favorites_probe", "favorites_sync", "favorites_backfill", "video_refresh", "creators_sync", "author_profiles_refresh", "search", "hotspot_sync", "viral_search", "doubao_rank", "classify", "transcribe", "analyze", "hooks", "script", "backup", "knowledge_sync", "knowledge_deep", "commercial_analyze", "visual_analyze", "brief_extract"}
         if body.kind not in allowed:
             raise TaskError("invalid_job", "不支持该任务")
         p = body.payload
+        if body.kind == "doubao_rank":
+            from .doubao_topics import DEFAULT_RANK_DAYS, validate_rank_days
+
+            if set(p) - {"days"}:
+                raise TaskError("invalid_input", "任务参数不匹配")
+            days = validate_rank_days(p.get("days", DEFAULT_RANK_DAYS))
+            return {"job_id": engine.enqueue(body.kind, {"days": days}, f"{body.kind}:{days}"), "cached": False}
         expected = {"video_refresh": {"video_id"}, "transcribe": {"video_id"}, "analyze": {"video_id"}, "hooks": {"project_id", "revision"}, "script": {"project_id", "revision"}, "classify": {"ids"}, "author_profiles_refresh": {"author_ids"}, "knowledge_deep": {"video_id"}, "commercial_analyze": {"project_id", "revision"}, "visual_analyze": {"video_id"}}.get(body.kind, set())
         optional = {"foreground"} if body.kind in {"favorites_probe", "favorites_sync", "favorites_backfill"} else {"force"} if body.kind in {"author_profiles_refresh", "analyze", "knowledge_deep"} else {"creator_ids"} if body.kind == "creators_sync" else {"keywords"} if body.kind == "search" else set()
+        if body.kind == "viral_search":
+            from .viral_search import clean_prompt, recent_search, search_key
+
+            if set(p) != {"prompt"}:
+                raise TaskError("invalid_input", "请提供一句检索需求")
+            prompt = clean_prompt(p["prompt"])
+            key = search_key(prompt)
+            cached = recent_search(store, key)
+            return {"job_id": cached or engine.enqueue(body.kind, {"prompt": prompt}, key), "cached": bool(cached)}
         if body.kind == 'brief_extract':
             expected, optional = {'project_id', 'revision', 'text'}, {'source_name'}
         if body.kind == 'hotspot_sync':optional={'retry_from'}
@@ -715,10 +770,23 @@ def create_app(directory: Path | None = None, *, run_jobs=True, phone_port=8765)
             raise TaskError("not_found", "任务不存在")
         if row["result"]:
             row["result"] = json.loads(row["result"])
+            if row["kind"] == "viral_search" and "items" in row["result"]:
+                from .viral_search import add_saved_status
+                add_saved_status(store, row["result"])
         return row
 
+    @app.get("/api/viral-search/latest", dependencies=[Depends(require_auth)])
+    def latest_viral_search():
+        row = store.one("SELECT id FROM jobs WHERE kind='viral_search' ORDER BY created_at DESC, rowid DESC LIMIT 1")
+        return {"job": get_job(row["id"]) if row else None}
+
+    @app.post("/api/viral-search/{job_id}/videos/{identity}/save", dependencies=[Depends(require_auth)])
+    def save_viral_search_hit(job_id: str, identity: str):
+        from .viral_search import save_hit
+        return save_hit(store, job_id, identity)
+
     @app.post("/api/jobs/{identity}/retry", dependencies=[Depends(require_auth)])
-    def retry_job(identity: str):
+    def retry_job(identity: str, request: Request):
         row = store.one("SELECT * FROM jobs WHERE id=?", (identity,))
         if not row or row["status"] not in {"failed", "attention", "cancelled"}:
             raise TaskError("invalid_input", "只有失败、待处理或取消的任务可以重试")
@@ -732,6 +800,12 @@ def create_app(directory: Path | None = None, *, run_jobs=True, phone_port=8765)
             payload['retry_from']=row['id']
         if row["kind"] == "author_profiles_refresh":
             payload["force"] = True
+        if row["kind"] in {"github_hotspot_reading", "github_hotspot_previews", "github_hotspot_insights"}:
+            return {"job_id": engine.enqueue(row["kind"], payload, dedup_key=row["dedup_key"])}
+        if row["kind"] == "reference_compare":
+            from .douyin_routes import computer_only
+            computer_only(request)
+            return {"job_id": engine.enqueue(row["kind"], payload, dedup_key=row["dedup_key"])}
         return queue_job(JobBody(kind=row["kind"], payload=payload))
 
     @app.post("/api/jobs/{identity}/cancel", dependencies=[Depends(require_auth)])

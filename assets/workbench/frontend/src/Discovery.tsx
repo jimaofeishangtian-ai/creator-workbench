@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Bookmark, ChevronDown, RefreshCw, Users, RotateCcw, Search } from 'lucide-react';
+import { Bookmark, ChevronDown, RefreshCw, Users, RotateCcw, Search, BarChart3 } from 'lucide-react';
 import { api, fmtDate, fmtFullDate, fmtNumber } from './api';
 import { CoverImage, CoverPlayHint, CoverDuration } from './CoverImage';
+import type { Selection } from './CreatorInsights';
+import { useRecording } from './RecordingMode';
 type Row=Record<string,any>;
 const BATCH_SIZE=30;
-type Props={initialMode?:string;view?:string;onViewChange?:(view:string)=>void;mobileTasks?:ReactNode;showJobs:()=>void;refresh:number;reload:()=>void;notify:(m:string,error?:boolean,action?:"jobs")=>void;open:(id:string,tab?:string)=>void;queue:(kind:string,payload?:Row)=>Promise<Row|null>;goCreators:()=>void;goRules:()=>void;settings:Row|null;jobs:Row[]};
-export default function Discovery({initialMode='hot',view,onViewChange,mobileTasks,showJobs,refresh,reload,notify,open,queue,goCreators,goRules,settings,jobs}:Props) {
+type Props={initialMode?:string;view?:string;onViewChange?:(view:string)=>void;mobileTasks?:ReactNode;showJobs:()=>void;refresh:number;reload:()=>void;notify:(m:string,error?:boolean,action?:"jobs")=>void;open:(id:string,tab?:string)=>void;queue:(kind:string,payload?:Row)=>Promise<Row|null>;goCreators:()=>void;goRules:()=>void;goViralSearch:()=>void;goDouyin?:()=>void;goAccountReview?:()=>void;compare?:(selected:Selection[])=>void;settings:Row|null;jobs:Row[]};
+export default function Discovery({initialMode='hot',view,onViewChange,mobileTasks,showJobs,refresh,reload,notify,open,queue,goCreators,goRules,goViralSearch,goDouyin,goAccountReview,compare,settings,jobs}:Props) {
+  const [selected, setSelected] = useState<Selection[]>([]);
+  const { text: recordingText } = useRecording();
   const [localMode,setLocalMode]=useState(initialMode);
   const mode=view??localMode;
   const [hours,setHours]=useState(72);
@@ -78,6 +82,14 @@ export default function Discovery({initialMode='hot',view,onViewChange,mobileTas
     catch(e){notify((e as Error).message,true,"jobs");}finally{setCancelling(null);}
   }
   const updateButtons = <>
+    <button className="button" type="button" aria-haspopup="dialog" onClick={event => {
+      const menu = event.currentTarget.closest('details');
+      if (menu) {
+        menu.open = false;
+        menu.querySelector('summary')?.focus();
+      }
+      goViralSearch();
+    }}><Search size={15}/>一句话找爆款</button>
     <button className="button" onClick={goRules}>编辑发现关键词</button>
     <button className="button" onClick={()=>queue('creators_sync')}><RefreshCw size={15}/>更新对标作品</button>
   </>;
@@ -105,8 +117,9 @@ export default function Discovery({initialMode='hot',view,onViewChange,mobileTas
   return <>
     <section className="page-heading discovery-heading"><div><div className="eyebrow">{saved?'YOUR HANDPICKED TOPICS':'LESS SCROLLING, BETTER REFERENCES'}</div><h1><span className="discovery-heading-desktop-title">{saved?'备选选题':'今日推荐'}</span><span className="discovery-heading-phone-title">{saved?'备选选题':mode==='hot'?'热点推荐':mode==='focus'?'低粉爆款':mode==='creators'?'对标新作':'不感兴趣'}</span><span className="heading-dot"/></h1><p>{saved?'你亲自选过的题材，留到有空时再做。长期保留；已看过、超过推荐时限都不会消失。':'每次显示30条候选，点击继续加载更多。看过、备选或已收藏的作品仍可入选；点击「不感兴趣」才隐藏。'}</p></div>
       {!saved&&<div className="discovery-update-actions discovery-desktop-tools">{updateButtons}</div>}
-      <div className="discovery-phone-actions">{mobileTasks}{!saved&&<details className="discovery-mobile-tools"><summary><RefreshCw size={14}/>更多</summary><div className="discovery-tools-panel"><div className="discovery-update-actions">{updateButtons}<button className="button" onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');changeMode(mode==='dismissed'?'hot':'dismissed');}}>{mode==='dismissed'?'返回热点推荐':'不感兴趣的作品'}</button></div><div className="discovery-status">{updateStatus}</div></div></details>}</div>
+      <div className="discovery-phone-actions">{mobileTasks}{!saved&&<details className="discovery-mobile-tools"><summary><RefreshCw size={14}/>更多</summary><div className="discovery-tools-panel"><div className="discovery-update-actions">{updateButtons}{goAccountReview && <button type="button" className="button" onClick={goAccountReview}><BarChart3 size={15}/>账号数据复盘</button>}<button className="button" onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');changeMode(mode==='dismissed'?'hot':'dismissed');}}>{mode==='dismissed'?'返回热点推荐':'不感兴趣的作品'}</button></div><div className="discovery-status">{updateStatus}</div></div></details>}</div>
     </section>
+    {goDouyin && (saved || hot) && <div className="dy-discovery-link"><button type="button" className="button" onClick={goDouyin}>{saved ? "从我的评论找选题" : "抖音官方关键词搜索"}</button></div>}
     {!saved&&<div className="discovery-controls">
       <div className="discovery-status discovery-desktop-tools">{updateStatus}</div>
       <div className="discovery-modes" role="group" aria-label="发现视图">{[['hot','热点推荐'],['focus','低粉爆款'],['creators','对标新作'],['dismissed','不感兴趣']].map(([key,label])=><button type="button" key={key} className="button" aria-pressed={mode===key} onClick={()=>changeMode(key)}>{label}</button>)}</div>
@@ -115,6 +128,13 @@ export default function Discovery({initialMode='hot',view,onViewChange,mobileTas
         {refreshAction('search','更新低粉爆款',latestSearch,lastSearch)}
       </div><small>采集最新数据，计入API预算；成功更新后保护10分钟，避免重复点击。</small></section>
     </div>}
+    {compare && !saved && mode !== 'dismissed' && <section className="ci-selection-control" aria-label="多条视频对照">
+      <button type="button" className="button" disabled={selected.length === 1} onClick={() => compare(selected)}>
+        {selected.length ? '对照已选 ' + selected.length + ' 条' : '查看对照报告'}
+      </button>
+      {selected.length > 0 && <button type="button" className="button" onClick={() => setSelected([])}>清空选择</button>}
+      <p className="muted">勾选 2 至 5 条作品</p>
+    </section>}
     {mode==='focus'&&<>
       <div className="discovery-range"><span>发布时间</span><div role="group" aria-label="低粉爆款发布时间">{[[24,'24小时'],[72,'72小时'],[168,'7天']].map(([value,label])=><button type="button" key={value} className="button" aria-pressed={hours===value} onClick={()=>{if(hours===Number(value))return;setHours(Number(value));setVisibleCount(BATCH_SIZE);}}>{label}</button>)}</div><small>筛选已采集内容</small></div>
       <details className="discovery-filter-help"><summary>筛选条件与数据范围<ChevronDown size={13}/></summary>{settings?<p>近{rangeLabel}发布，当前粉丝不超过{Number(settings.low_followers).toLocaleString('zh-CN')}，点赞至少{Number(settings.low_min_likes).toLocaleString('zh-CN')}，点赞/粉丝至少{Math.round(settings.low_ratio*10000)/100}%。粉丝采样须在48小时内，未知时不入选。</p>:<p>正在读取已保存条件…</p>}<p>从已采集的相关作品中筛选，已收藏也可入选。没有对标或关注列表，也可以通过关键词发现；这是搜索样本，不是全站榜单。</p><button className="button" onClick={goRules}>调整筛选条件</button></details>
@@ -131,11 +151,17 @@ export default function Discovery({initialMode='hot',view,onViewChange,mobileTas
     {!error&&!busy&&!stale&&!data.items.length&&<div className="empty"><h3>{saved?(query||track?'没有匹配的备选':'还没有留下备选选题'):hot?'当前样本没有达到门槛的热点推荐':mode==='focus'?'这一批没有合适候选':mode==='creators'?'暂时没有符合条件的对标新作':'这里暂时没有记录'}</h3><p>{saved?'发现好题时点「加入备选选题」，可以补一句为什么想做，之后按备注找回来。':hot?'可以调整发布时间或点赞门槛，或更新热点。空列表只代表当前样本，不代表赛道没有热点。':mode==='focus'?'没有对标账号也能用。配置TikHub与发现关键词后，点「更新低粉爆款」；也可切换时间范围查看已有样本。':'记录不会删除原素材。先完成同步，再回来看。'}</p>{hot&&data.hotspot_state?.observed_videos>0&&<><p>最近一轮采集 {data.hotspot_state.observed_videos} 条样本{data.hotspot_state.highest_likes!=null?`，最高 ${Number(data.hotspot_state.highest_likes).toLocaleString('zh-CN')} 赞`:''}；仍需符合当前时间与相关性条件。</p>{hotMinimum>1000&&<button className="button" onClick={()=>{setHotThreshold(1000);setVisibleCount(BATCH_SIZE);}}>查看千赞候选（不新增调用）</button>}</>}{!saved&&<button className="button" onClick={mode==='creators'?goCreators:goRules}>{mode==='creators'?'管理对标账号':'设置内容方向与关键词'}</button>}</div>}
     <div className="discovery-list" aria-busy={busy}>{!stale&&data.items.map((v:Row)=> {
       const reasons = <><p>{v.reference_use}</p><ul>{v.reference_reasons?.map((reason:string)=><li key={reason}>{reason}</li>)}</ul><p className="reference-data-time">互动数据采集：{fmtFullDate(v.metrics_at)}<br/>粉丝采样：{fmtFullDate(v.followers_at)}</p></>;
-      const shortTitle = v.title.split(/[#＃]/, 1)[0].trim() || v.title;
+      const displayTitle = recordingText(v.title);
+      const shortTitle = displayTitle.split(/[#＃]/, 1)[0].trim() || displayTitle;
+      const inComparison = selected.some(row => row.id === v.id);
       return <article className="discovery-card" key={v.id}>
       <a className="discovery-cover" href={v.url} target="_blank" rel="noopener noreferrer" aria-label="点击封面打开原视频" title="打开原视频"><CoverImage id={v.id} cover={v.cover}/><CoverPlayHint image={v.media_kind==='image'}/><CoverDuration duration={v.duration} image={v.media_kind==='image'}/></a>
       <div className="discovery-body"><div className="discovery-author"><strong>{v.author||'作者待核对'}</strong><span>{v.published_at?`发布 ${fmtDate(v.published_at)}`:'发布时间未知'}</span>{v.monitored_author?<span className="tag green">已跟踪</span>:<button className="discovery-follow" aria-label="跟踪作者" disabled={!!saving} onClick={()=>void act(v.id,'follow-author')}><Users size={11}/>跟踪</button>}{v.is_favorite&&<span className="tag green">已收藏</span>}{hot&&v.likes>=100000&&<span className="tag green">10万赞＋</span>}</div>
-        <button type="button" className="title-link" onClick={()=>open(v.id)}><h3><span className="discovery-title-full">{v.title}</span><span className="discovery-title-short">{shortTitle}</span></h3></button>
+        <button type="button" className="title-link" onClick={()=>open(v.id)}><h3><span className="discovery-title-full">{displayTitle}</span><span className="discovery-title-short">{shortTitle}</span></h3></button>
+        {compare && !saved && mode !== 'dismissed' && v.media_kind !== 'image' && /^[1-9][0-9]{5,18}$/.test(v.id) &&
+          <label className="check-line ci-selection-check"><input type="checkbox" checked={inComparison}
+            disabled={!inComparison && selected.length >= 5} aria-label={'加入对照：' + displayTitle}
+            onChange={event => setSelected(rows => event.target.checked ? [...rows, {id:v.id,title:v.title}] : rows.filter(row => row.id !== v.id))}/>加入对照</label>}
         <p className="discovery-metrics">点赞 {fmtNumber(v.likes)} · 收藏 {fmtNumber(v.favorites)} · 当前粉丝 {fmtNumber(v.followers)}</p>
         <FollowerObservation video={v} open={()=>open(v.id,'data')}/>
         {saved?<><p className="candidate-saved-at">{v.saved_at?`加入备选 ${fmtFullDate(v.saved_at)}`:`历史备选 · 首次发现 ${fmtFullDate(v.discovered_at)}`}</p><CandidateNote video={v} notify={notify} reload={reload}/></>:<>
@@ -159,6 +185,8 @@ function SaveCandidate({video,notify,reload}:{video:Row;notify:(m:string,error?:
 }
 function CandidateNote({video,notify,reload}:{video:Row;notify:(m:string,error?:boolean)=>void;reload:()=>void}){
   const [editing,setEditing]=useState(false),[text,setText]=useState(video.notes||''),[busy,setBusy]=useState(false);
+  const recording = useRecording();
+  if (recording.active) return video.notes ? <p className="candidate-note">{recording.text(video.notes)}</p> : null;
   return <div className="candidate-note">{editing?<><label>备选备注<textarea aria-label="备选备注" value={text} maxLength={20000} rows={3} onChange={e=>setText(e.target.value)} placeholder="为什么想做？打算参考哪个开头，或补什么案例？"/></label><button className="button" disabled={busy} onClick={async()=>{setBusy(true);try{await api('/videos/'+video.id,'PATCH',{notes:text});setEditing(false);reload();notify('备选备注已保存');}catch(e){notify((e as Error).message,true);}finally{setBusy(false);}}}>保存备注</button><button className="button" disabled={busy} onClick={()=>setEditing(false)}>取消</button></>:<>{video.notes&&<p>{video.notes}</p>}<button type="button" onClick={()=>{setText(video.notes||'');setEditing(true);}}>{video.notes?'修改备注':'记一句为什么想做'}</button></>}</div>;
 }
 

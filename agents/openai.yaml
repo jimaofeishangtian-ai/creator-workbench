@@ -1,4 +1,5 @@
 interface:
   display_name: "自媒体选题工作台"
-  short_description: "问答确定领域和关键词，连接本人抖音收藏、筛选关注对标并配置每日选题更新"
-  default_prompt: "用 $creator-workbench 在我的电脑搭建选题工作台，先了解我的领域和兴趣，再连接本人抖音收藏与关注候选。"
+  short_description: "安装个人工作台，连接自己的账号，并查看 GitHub 中文选题和作品复盘"
+  default_prompt: "用 $creator-workbench 安装本机工作台，按我需要的功能引导我配置自己的账号。"
+

@@ -1,4 +1,7 @@
 :root {
+  /* Enlarge the entire interface. Width breakpoints account for this scale. */
+  --workbench-scale: 1.3;
+  zoom: var(--workbench-scale);
   font-family:
     Inter,
     -apple-system,
@@ -242,7 +245,7 @@ small {
   align-items: center;
   justify-content: center;
   gap: 18px;
-  min-height: 100vh;
+  min-height: calc(100vh / var(--workbench-scale));
   flex-direction: column;
   color: #858d99;
 }
@@ -258,7 +261,7 @@ small {
 }
 .app-shell {
   display: flex;
-  min-height: 100vh;
+  min-height: calc(100vh / var(--workbench-scale));
 }
 .sidebar {
   width: 226px;
@@ -1197,7 +1200,7 @@ small {
 .modal {
   width: 600px;
   max-width: 100%;
-  max-height: 92vh;
+  max-height: 92%;
   background: #fff;
   border: 1px solid #e7e9eb;
   border-radius: 18px;
@@ -2221,7 +2224,7 @@ th {
   padding: 14px 18px;
   border-radius: 11px;
   font-size: 12px;
-  max-width: calc(100vw - 32px);
+  max-width: calc(100% - 32px);
   line-height: 1.8;
 }
 .toast.error {
@@ -2244,7 +2247,7 @@ th {
   display: flex;
 }
 .auth-screen {
-  min-height: 100vh;
+  min-height: calc(100vh / var(--workbench-scale));
   padding: 38px 6vw 22px;
   background:
     radial-gradient(ellipse at 20% 45%, #eaf1e16b, transparent 65%), #f6f7f9;
@@ -2367,7 +2370,7 @@ th {
 .auth-screen > footer > span {
   letter-spacing: 2px;
 }
-@media (min-width: 1600px) {
+@media (min-width: 2080px) {
   .main-content {
     padding-top: 46px;
   }
@@ -2391,7 +2394,7 @@ th {
     gap: 16px;
   }
 }
-@media (max-width: 1160px) {
+@media (max-width: 1508px) {
   .sidebar {
     width: 194px;
     padding-left: 12px;
@@ -2486,7 +2489,7 @@ th {
     display: none;
   }
 }
-@media (max-width: 800px) {
+@media (max-width: 1040px) {
   .sidebar {
     display: none;
   }
@@ -2561,7 +2564,7 @@ th {
     bottom: 92px;
   }
   .modal {
-    max-height: 94vh;
+    max-height: 94%;
   }
   .auth-layout {
     gap: 40px;
@@ -2582,7 +2585,7 @@ th {
     grid-template-columns: 1fr;
   }
 }
-@media (max-width: 600px) {
+@media (max-width: 780px) {
   .topbar {
     height: 63px;
     padding: 0 17px;
@@ -2643,6 +2646,7 @@ th {
   }
   .heading-actions {
     margin-top: 17px;
+    flex-wrap: wrap;
     gap: 8px;
     justify-content: flex-start;
   }
@@ -2954,7 +2958,7 @@ th {
   .modal.wide {
     width: 100%;
     border-radius: 18px 18px 0 0;
-    max-height: 95dvh;
+    max-height: 95%;
     border-bottom: 0;
   }
   .modal-header {
@@ -3264,7 +3268,7 @@ th {
     padding: 12px 14px;
     border-radius: 10px;
     width: max-content;
-    max-width: calc(100vw - 25px);
+    max-width: calc(100% - 25px);
     bottom: 87px;
   }
   .floating-job {
@@ -3398,5 +3402,5 @@ th {
 .brief-preview-field{min-width:0;border:1px solid #e4e8df;border-radius:9px;padding:12px;background:#fafbf8}.brief-preview-field>label{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px}
 .brief-preview-field input[type=checkbox]{width:16px;height:16px;flex-shrink:0;margin:0}.brief-preview-field p{white-space:pre-wrap;font-size:13px;margin:8px 0}.brief-preview-field blockquote{font-size:12px;border-left:2px solid #a6b78e;padding-left:10px;margin:8px 0;color:#657058;white-space:pre-wrap}
 .brief-import .brief-import-error{color:#a33c31;background:#fff2ef;padding:10px;border-radius:8px}.brief-import .brief-import-success{color:#466032;background:#edf5e5;padding:10px;border-radius:8px}.brief-import-notes{font-size:12px;color:#876a35;line-height:1.8;margin:0;padding-left:18px}.brief-manual>.brief-grid{margin-top:12px}
-@media(max-width:700px){.brief-preview-grid{grid-template-columns:1fr}.brief-import{padding:12px}.brief-import .inline-heading{align-items:flex-start}}
-@media(max-width:700px){.brief-grid{grid-template-columns:1fr}.frame-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.commercial-brief,.knowledge-config,.knowledge-report,.knowledge-items>section{padding:12px}.selected-references>div{align-items:flex-start}.knowledge-panel .card-buttons{flex-wrap:wrap}}
+@media(max-width:910px){.brief-preview-grid{grid-template-columns:1fr}.brief-import{padding:12px}.brief-import .inline-heading{align-items:flex-start}}
+@media(max-width:910px){.brief-grid{grid-template-columns:1fr}.frame-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.commercial-brief,.knowledge-config,.knowledge-report,.knowledge-items>section{padding:12px}.selected-references>div{align-items:flex-start}.knowledge-panel .card-buttons{flex-wrap:wrap}}

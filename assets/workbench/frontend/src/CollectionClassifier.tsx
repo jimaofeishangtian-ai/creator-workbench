@@ -24,8 +24,6 @@ export default function CollectionClassifier({ group = '', confirmed = false, op
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const [error, setError] = useState('');
-  const preferred = ['aigc_example', 'aigc_tutorial', 'ai_tutorial', 'entertainment'].filter(key => key in options);
-  const quickKeys = preferred.length ? preferred : Object.keys(options).filter(key => !['review','other'].includes(key)).slice(0,4);
   async function choose(value: string) {
     if (lock.current) return;
     lock.current = true;
@@ -50,9 +48,9 @@ export default function CollectionClassifier({ group = '', confirmed = false, op
     </div>
     {(bulk || !confirmed || expanded) && <>
       <div className="collection-quick-choices">
-        {quickKeys.map(key =>
-          <button key={key} type="button" disabled={busy} aria-pressed={confirmed && group === key} onClick={() => choose(key)}>{options[key]}</button>)}
-        {!confirmed && !bulk && ![...quickKeys, 'review'].includes(group) && group &&
+        {['aigc_example', 'aigc_tutorial', 'ai_tutorial', 'entertainment'].map(key =>
+          <button key={key} type="button" disabled={busy} aria-pressed={confirmed && group === key} onClick={() => choose(key)}>{collectionLabel(key)}</button>)}
+        {!confirmed && !bulk && !['aigc_example', 'aigc_tutorial', 'ai_tutorial', 'entertainment', 'review'].includes(group) && group &&
           <button type="button" disabled={busy} onClick={() => choose(group)}>确认{collectionLabel(group)}</button>}
         <button type="button" disabled={busy} onClick={() => setCustom(!custom)} aria-expanded={custom}>其他 / 自填</button>
       </div>
@@ -62,7 +60,7 @@ export default function CollectionClassifier({ group = '', confirmed = false, op
           {Object.entries(options).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
         <div className="collection-custom-input">
-          <input aria-label="自定义收藏分类" placeholder="自填，如开头参考、动作纠错" maxLength={40} value={text} disabled={busy}
+          <input aria-label="自定义收藏分类" placeholder="自填，如运镜参考、娱乐" maxLength={40} value={text} disabled={busy}
             onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && text.trim()) { e.preventDefault(); void choose(text.trim()); } }}/>
           <button type="button" disabled={busy || !text.trim()} onClick={() => choose(text.trim())}>保存分类</button>
         </div>
